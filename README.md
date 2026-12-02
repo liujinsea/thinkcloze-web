@@ -1,4 +1,4 @@
-# 新托福阅读填空仿真考试
+# ThinkCloze
 
 这是一个纯静态网页版本，直接用 GitHub Pages 发布即可，不需要安装依赖。
 
@@ -13,11 +13,8 @@
 
 ## 文件说明
 
-- `index.html`: 网站入口，也是学生实际做题页面。
-- `新托福填空题_电脑端模拟考试_仿真版.html`: 本地仿真版备份。
-- `新托福填空题_题目版.docx`: 纸质题目版。
-- `新托福填空题_逐空解析版.docx`: 教师逐空解析版。
-- `新托福填空题_答案版.docx`: 答案版。
+- `index.html` 为托福与 SAT 练习入口。
+- `toefl-reading/` 为托福阅读 Complete the Words 练习页面。
 - `.env.example`: Supabase 环境变量示例。
 - `scripts/build-config.js`: 根据 `.env` 或 Vercel 环境变量生成 `config.js`。
 - `supabase/schema.sql`: Supabase 数据表、RLS 策略和触发器 SQL。
@@ -25,9 +22,9 @@
 
 ## 使用提示
 
-学生进入网页后先看到 `Complete the Words` 首页。点击 `Set 1` 到 `Set 20` 中任意按钮进入单篇练习；每个 Set 独立计时。点击 `Submit` 后显示该 Set 的答案与解析，点击 `Return` 回到首页。
+从首页进入托福阅读填空，打开本地 Complete the Words JSON 题库。按考试月份、日期、卷别和 Module 选择篇章，直接在原文中填空。提交后可核对逐空结果。题库和答题数据由当前浏览器读取和处理。
 
-完成 `Set 1` 到 `Set 20` 后，首页底部会显示解锁入口。未注册时点击入口会进入注册/登录页；注册或登录后即可完成邮箱解锁流程。注册和登录现已通过 Supabase Auth 处理，提交记录会同步到 Supabase 数据库。
+题库为 JSON 数组。每篇包括 `id`、`date`（YYYY-MM-DD）、`form`（卷别字母，缺失时为空字符串）、`module`、`questionStart`、`title`、`text` 和 `answers`。在 `text` 中以 `{}` 标记原题隐藏的字母，并在 `answers` 中按顺序列出缺失字母。
 
 ## Supabase 设置
 
@@ -47,11 +44,11 @@
 ## 本地测试
 
 ```bash
-npm.cmd run build
-python -m http.server 8000
+npm run build
+python3 -m http.server 8000
 ```
 
-然后访问 `http://localhost:8000`。如果 PowerShell 允许直接运行 npm，也可以用 `npm run build`。提交 Set 后，如果用户尚未登录，记录会先保存在本地待同步队列；登录后会自动同步到 Supabase。
+然后访问 `http://localhost:8000`。
 
 ## Vercel 部署
 

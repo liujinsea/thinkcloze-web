@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ThinkCloze 托福阅读 Complete the Words 真题练习。按考试日期和 Module 选篇，在原文中补全单词，提交后核对答案。">
+  <title>托福阅读真题 · Complete the Words | ThinkCloze</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <nav class="site-nav" aria-label="站点导航">
+      <a class="brand" href="/">ThinkCloze</a>
+      <a href="/">返回首页</a>
+    </nav>
+  </header>
+
+  <main class="workspace">
+    <div class="page-heading">
+      <p class="task-name" lang="en">Complete the Words</p>
+      <h1>托福阅读真题</h1>
+      <p class="collection-count" id="collection-count"></p>
+    </div>
+
+    <section class="bank-picker" aria-labelledby="bank-picker-title">
+      <div>
+        <h2 id="bank-picker-title">打开本地题库</h2>
+        <p>选择 Complete the Words 题库文件。网页只在当前浏览器中读取文件。</p>
+      </div>
+      <button class="button primary" id="choose-bank" type="button">选择题库文件</button>
+      <input type="file" id="bank-file" accept=".json,application/json" hidden>
+      <p class="load-status" id="load-status" role="status" hidden></p>
+    </section>
+    <noscript>请启用 JavaScript 后使用填空练习。</noscript>
+
+    <div class="practice-layout" id="practice-layout" hidden>
+      <aside class="selector" aria-labelledby="selector-title">
+        <h2 id="selector-title">选择篇章</h2>
+        <label for="month">考试月份</label>
+        <select id="month"></select>
+        <label for="edition">考试日期与卷别</label>
+        <select id="edition"></select>
+        <label for="question">Module 与题号</label>
+        <select id="question"></select>
+      </aside>
+
+      <section class="exercise" aria-labelledby="exercise-title">
+        <div class="exercise-header">
+          <div>
+            <p class="exercise-meta" id="exercise-meta"></p>
+            <h2 id="exercise-title" lang="en">Fill in the missing letters.</h2>
+          </div>
+          <p class="progress" id="progress"></p>
+        </div>
+        <p class="instructions">在横线处补全缺失字母。可用 Tab 键切换到下一空。</p>
+
+        <form id="practice-form">
+          <div class="passage" id="passage" lang="en"></div>
+          <div class="exercise-actions">
+            <button class="button primary" id="submit" type="submit">提交答案</button>
+            <button class="button secondary" id="reset" type="button">重做本篇</button>
+          </div>
+        </form>
+
+        <section class="results" id="results" aria-labelledby="score" hidden>
+          <h3 id="score" tabindex="-1"></h3>
+          <p>正确单词已补入原文，逐空结果如下。</p>
+          <ol class="answer-list" id="answer-list"></ol>
+        </section>
+
+        <nav class="passage-nav" aria-label="篇章切换">
+          <button class="button secondary" id="previous" type="button">上一篇</button>
+          <span id="position"></span>
+          <button class="button secondary" id="next" type="button">下一篇</button>
+        </nav>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
