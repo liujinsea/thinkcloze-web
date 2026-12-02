@@ -3,7 +3,12 @@
   "outputDirectory": ".",
   "redirects": [
     {
-      "source": "/toefl-reading/:path*",
+      "source": "/toefl-reading",
+      "destination": "https://thinkcloze-toefl-private.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/toefl-reading/",
       "destination": "https://thinkcloze-toefl-private.vercel.app/",
       "permanent": false
     }

@@ -12,7 +12,7 @@
         fragment.has('access_token') || fragment.has('error_code')) {
       location.replace('/sat-vocab/' + location.search + location.hash);
     } else if (/^\d+$/.test(query.get('set') || '')) {
-      location.replace('/toefl-reading/');
+      location.replace('/toefl-reading');
     }
   </script>
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-J0H05BT9EQ"></script>
@@ -86,7 +86,7 @@
         <h2 id="toefl-title">托福阅读填空</h2>
         <p><span lang="en">Complete the Words</span> · 登录个人账户，在原文横线处补全单词。</p>
         <div class="area-links">
-          <a class="primary" href="/toefl-reading/">进入托福练习</a>
+          <a class="primary" href="/toefl-reading">进入托福练习</a>
         </div>
       </section>
 
