@@ -76,6 +76,7 @@ footer { margin-top: 22px; }
 .verse-break { display: block; height: 1em; }
 .reading-blocks > * + * { margin-top: .85rem; }
 .reading-blocks > .passage-blurb { margin-bottom: 1.2em; }
+.reading-blocks > .reading-label + .passage { margin-top: .3rem; }
 .question-figure { margin-inline: 0; margin-bottom: 0; }
 .question-figure a { display: inline-block; max-width: 100%; text-decoration: none; }
 .question-figure img { display: block; max-width: 100%; height: auto; background: #fff; }
@@ -101,6 +102,11 @@ footer { margin-top: 22px; }
 .feedback { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #f5f7fe; }
 .feedback p + p { margin-top: 5px; }
 .feedback .source-note { white-space: pre-wrap; }
+.pending-review { margin-top: 8px; border-top: 1px solid var(--line); }
+.pending-review summary { min-height: 44px; padding-block: 9px; color: var(--blue); cursor: pointer; font-weight: 650; }
+.pending-review dl { display: grid; gap: 8px; margin: 0 0 4px; }
+.pending-review dt { font-size: .88rem; font-weight: 650; }
+.pending-review dd { margin: 1px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .option-analysis { margin-top: 8px; }
 .option-analysis summary { cursor: pointer; font-weight: 650; }
 .option-analysis ol { margin: 6px 0 0; padding-inline-start: 25px; }

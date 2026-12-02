@@ -105,6 +105,7 @@ function blockHtml(block) {
   }
   if (block.type === "table") return tableHtml(block);
   if (block.type !== "text") return "";
+  if (block.format === "label") return `<h3 class="reading-label">${html(block.text)}</h3>`;
   const isBlurb = block.format === "blurb";
   const isPoem = block.format === "poem";
   const className = isBlurb ? "passage-blurb" : isPoem ? "passage poem" : "passage";
@@ -281,6 +282,28 @@ function wordKey(option) {
   return JSON.stringify([option.term.toLowerCase(), option.meaning]);
 }
 
+function answerExplanationHtml(question, review) {
+  if (!review) {
+    const explanation = question.explanation ? `<p>${html(question.explanation)}</p>` : "";
+    const sourceNote = question.sourceNote ? `<p class="muted source-note">${html(question.sourceNote)}</p>` : "";
+    return explanation + sourceNote;
+  }
+
+  const open = screen.querySelector(".pending-review[open]")?.dataset.questionId === question.id;
+  const fields = [
+    ["待核原因", review.reason],
+    ["分析与依据", review.evidence || question.explanation],
+    ["具体要查", review.check],
+    ["资料定位", review.source]
+  ];
+  return `<details class="pending-review" data-question-id="${html(question.id)}"${open ? " open" : ""}>
+    <summary>待核对说明</summary>
+    <dl>${fields.filter(([, value]) => value).map(([label, value]) =>
+      `<div><dt>${label}</dt><dd>${html(value)}</dd></div>`
+    ).join("")}</dl>
+  </details>`;
+}
+
 function renderRound() {
   const round = state.rounds[route];
   if (!round) return;
@@ -341,8 +364,7 @@ function renderRound() {
           ? `<p class="${pending ? "muted" : result === "correct" ? "good" : "bad"}"><strong>${pending ? "参考答案" : result === "correct" ? "答对了" : "正确答案"} · ${q.answer}</strong></p>`
           : '<p><strong>已记录你的选择。答案待核对，本题不计分。</strong></p>'}
         ${q.clue ? `<p><strong>关键线索</strong> · ${html(q.clue)}</p>` : ""}
-        ${q.explanation ? `<p>${html(q.explanation)}</p>` : ""}
-        ${q.sourceNote ? `<p class="muted source-note">${html(q.sourceNote)}</p>` : ""}
+        ${answerExplanationHtml(q, pending && q.pendingReview)}
         ${q.formattingNote && !q.formatNote ? `<p class="muted">${html(q.formattingNote)}</p>` : ""}
         ${q.optionAnalysis?.length ? `<details class="option-analysis">
           <summary>查看四个选项的分析</summary>
