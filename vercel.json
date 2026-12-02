@@ -1,4 +1,11 @@
 {
   "buildCommand": "npm run build",
-  "outputDirectory": "."
+  "outputDirectory": ".",
+  "redirects": [
+    {
+      "source": "/toefl-reading/:path*",
+      "destination": "https://thinkcloze-toefl-private.vercel.app/",
+      "permanent": false
+    }
+  ]
 }

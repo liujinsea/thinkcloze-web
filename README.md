@@ -14,7 +14,6 @@
 ## 文件说明
 
 - `index.html` 为托福与 SAT 练习入口。
-- `toefl-reading/` 为托福阅读 Complete the Words 练习页面。
 - `.env.example`: Supabase 环境变量示例。
 - `scripts/build-config.js`: 根据 `.env` 或 Vercel 环境变量生成 `config.js`。
 - `supabase/schema.sql`: Supabase 数据表、RLS 策略和触发器 SQL。
@@ -22,9 +21,7 @@
 
 ## 使用提示
 
-从首页进入托福阅读填空，打开本地 Complete the Words JSON 题库。按考试月份、日期、卷别和 Module 选择篇章，直接在原文中填空。提交后可核对逐空结果。题库和答题数据由当前浏览器读取和处理。
-
-题库为 JSON 数组。每篇包括 `id`、`date`（YYYY-MM-DD）、`form`（卷别字母，缺失时为空字符串）、`module`、`questionStart`、`title`、`text` 和 `answers`。在 `text` 中以 `{}` 标记原题隐藏的字母，并在 `answers` 中按顺序列出缺失字母。
+从首页进入托福阅读填空后，页面跳转到需登录 Vercel 的个人练习。登录后自动加载题库，可按考试日期和 Module 选篇、原文填空，并提交核对。
 
 ## Supabase 设置
 
