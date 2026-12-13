@@ -7,7 +7,7 @@ import re
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-STATUSES = {'source_verified', 'inferred_answer', 'incomplete_source', 'historical_unverified'}
+STATUSES = {'source_verified', 'text_verified', 'human_verified', 'inferred_answer', 'incomplete_source', 'historical_unverified'}
 
 
 def read(path):

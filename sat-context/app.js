@@ -3,7 +3,7 @@
 const LETTERS = "ABCD";
 const GROUP_SIZE = 10;
 const STORAGE_KEY = document.body.dataset.storageKey || "thinkcloze_sat_context_v1";
-const VERIFIED = "source_verified";
+const verifiedStatuses = new Set(["source_verified", "text_verified", "human_verified"]);
 const screen = document.getElementById("screen");
 const notice = document.getElementById("storage-notice");
 const wordCount = document.getElementById("word-count");
@@ -183,7 +183,7 @@ function hasAnswer(question) {
 }
 
 function isScored(question) {
-  return hasAnswer(question) && (question.status === VERIFIED || question.status === "text_verified");
+  return hasAnswer(question) && verifiedStatuses.has(question.status);
 }
 
 function needsManualReview(question) {
@@ -345,7 +345,7 @@ function answerFeedbackHtml(q, pending, label, tone, unavailable) {
   const option = pending && q.options[LETTERS.indexOf(q.answer)]?.text;
   const shortAnswer = option && option.length <= 75 ? ` · ${html(option)}` : "";
   const manual = needsManualReview(q);
-  const showChoices = answerReviewSync && (manual || recordFor(q.id)) && !route.startsWith(answerReviewPrefix);
+  const showChoices = answerReviewSync && manual && !route.startsWith(answerReviewPrefix);
   return `<div class="feedback" tabindex="-1" data-feedback>
     ${hasAnswer(q)
       ? `<p class="${tone}"><strong>${label} · ${q.answer}${shortAnswer}</strong></p>`
@@ -426,8 +426,11 @@ function updateCollectionButton() {
 }
 
 function renderSavedQuestion(q, reviewing) {
-  const back = reviewing ? '<a class="btn" href="#pending">返回待人工核对</a>'
-    : '<a class="btn" href="/sat-collection/">返回我的收录</a>';
+  let back = '<a class="btn" href="/sat-collection/">返回我的收录</a>';
+  if (reviewing) {
+    back = needsManualReview(q) ? '<a class="btn" href="#pending">返回待人工核对</a>'
+      : '<a class="btn" href="/sat-answer-reviews/">返回我的核对记录</a>';
+  }
   const saved = reviewing ? needsManualReview(q) || recordFor(q.id) : isCollected(q.id);
   if (!saved) {
     const sync = reviewing ? answerReviewSync : collectionSync;
@@ -622,9 +625,33 @@ function extendSavedSets() {
   });
 }
 
+function pruneConflictRound() {
+  const saved = state.rounds[conflictRound];
+  if (!saved) return;
+  const pending = new Set(scopeQuestions("pending").map(q => q.id));
+  if (saved.ids.every(id => pending.has(id))) return;
+  updateState(data => {
+    const round = data.rounds[conflictRound];
+    if (!round) return;
+    // Keep the current question, or advance to the next dispute if it was resolved.
+    const index = round.ids.slice(0, round.index).filter(id => pending.has(id)).length;
+    round.ids = round.ids.filter(id => pending.has(id));
+    if (!round.ids.length) {
+      delete data.rounds[conflictRound];
+      return;
+    }
+    for (const id of Object.keys(round.answers)) {
+      if (!pending.has(id)) delete round.answers[id];
+    }
+    round.done ||= index >= round.ids.length;
+    round.index = Math.min(index, round.ids.length - 1);
+  });
+}
+
 function readRoute(focus = false) {
   const hash = location.hash.slice(1);
   const requested = hash === "run-pending" ? conflictRound : hash;
+  if (requested === "pending" || requested === conflictRound) pruneConflictRound();
   const group = /^set-([1-9]\d*)$/.exec(requested);
   const isRound = !!(group && Number(group[1]) <= groupCount)
     || (requested.startsWith("q-") && questionById.has(requested.slice(2)))
