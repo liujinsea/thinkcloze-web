@@ -1,0 +1,6 @@
+.sat-option-elimination-mode { font-size: .88rem; }
+.sat-option-choice { display: flex; align-items: stretch; gap: 8px; }
+.sat-option-choice > .answer { min-width: 0; flex: 1; }
+.sat-option-elimination-choice { min-height: 44px; flex-shrink: 0; padding-inline: 10px; font-size: .88rem; color: var(--blue); }
+.answer[data-eliminated] > span[lang="en"] { text-decoration: line-through; text-decoration-thickness: .08em; }
+.answer[data-eliminated]:not([data-result]) { border-color: var(--line); background: #f5f7fc; color: var(--muted); }

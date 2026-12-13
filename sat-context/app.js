@@ -8,7 +8,7 @@ const screen = document.getElementById("screen");
 const notice = document.getElementById("storage-notice");
 const wordCount = document.getElementById("word-count");
 const headings = {
-  questions: "题目收藏", wrong: "错题重练", review: "标记复习", pending: "待核对题"
+  questions: "题目收藏", wrong: "错题重练", review: "标记复习", pending: "待人工核对"
 };
 const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const html = value => String(value ?? "").replace(/[&<>"']/g, char => escaped[char]);
@@ -144,6 +144,17 @@ let progressSync;
 let collectionSync;
 let collectionState;
 const collectionCategory = location.pathname.split("/")[1];
+const answerReviewPrefix = "answer-review-";
+const conflictRound = "run-answer-conflicts";
+const reviewReasons = {
+  reference: "参考答案",
+  conflict: "两份答案记录不一致",
+  material: "资料不全，暂不计分",
+  judgment: "题文依据不足，暂不计分"
+};
+let answerReviewSync;
+let answerReviewState;
+let answerReviewDialog;
 let flash = null;
 const excludedWords = new Set();
 
@@ -160,12 +171,12 @@ function updateState(change, options) {
 }
 
 function statusFor(question) {
-  if (!hasAnswer(question)) return "答案待核对";
-  if (question.status === "inferred_answer") return "答案为语境推定 · 待同卷答案键复核";
-  if (question.status === "incomplete_source") return "原题资料不全 · 参考练习";
-  if (question.status === "historical_unverified") return "参考答案 · 待核对";
-  if (question.status !== VERIFIED) return "答案为编辑建议 · 原答案待核对";
-  return "";
+  if (isScored(question)) return "";
+  const reason = question.pendingReview?.kind;
+  if (reason && Object.hasOwn(reviewReasons, reason)) return reviewReasons[reason];
+  if (question.status === "answer_conflict") return reviewReasons.conflict;
+  if (question.status === "incomplete_source" || !hasAnswer(question)) return reviewReasons.material;
+  return reviewReasons.reference;
 }
 
 function hasAnswer(question) {
@@ -173,7 +184,11 @@ function hasAnswer(question) {
 }
 
 function isScored(question) {
-  return hasAnswer(question) && question.status === VERIFIED;
+  return hasAnswer(question) && (question.status === VERIFIED || question.status === "text_verified");
+}
+
+function needsManualReview(question) {
+  return !isScored(question) && (question.pendingReview?.kind === "conflict" || question.status === "answer_conflict");
 }
 
 function progressFor(id) {
@@ -187,7 +202,7 @@ function scopeQuestions(scope) {
   if (scope === "questions") return questions.filter(q => state.favorites[q.id]);
   if (scope === "wrong") return questions.filter(q => progressFor(q.id).wrong);
   if (scope === "review") return questions.filter(q => progressFor(q.id).review);
-  if (scope === "pending") return questions.filter(q => !isScored(q));
+  if (scope === "pending") return questions.filter(needsManualReview);
   return [];
 }
 
@@ -195,9 +210,13 @@ function titleFor(scope) {
   return headings[scope] || `第 ${Number(scope.slice(4))} 组`;
 }
 
+function scopeForRound(name) {
+  return name === conflictRound ? "pending" : name.replace(/^run-/, "");
+}
+
 function roundTitle() {
   if (route.startsWith("q-")) return "单题练习";
-  return titleFor(route.replace(/^run-/, ""));
+  return titleFor(scopeForRound(route));
 }
 
 function render() {
@@ -213,7 +232,8 @@ function render() {
 
   if (route === "practice") renderPractice();
   else if (Object.hasOwn(headings, route)) renderQuestionList();
-  else if (route.startsWith("collected-")) renderCollectedQuestion(questionById.get(route.slice(10)));
+  else if (route.startsWith("collected-")) renderSavedQuestion(questionById.get(route.slice(10)), false);
+  else if (route.startsWith(answerReviewPrefix)) renderSavedQuestion(questionById.get(route.slice(answerReviewPrefix.length)), true);
   else if (route === "words") renderWordList();
   else if (route === "memorize") renderFlashcard();
   else renderRound();
@@ -247,9 +267,9 @@ function renderPractice() {
       <div class="actions">
         <a class="btn" href="#wrong">错题重练 · ${scopeQuestions("wrong").length}</a>
         <a class="btn" href="#review">标记复习 · ${scopeQuestions("review").length}</a>
-        <a class="btn" href="#pending">待核对题 · ${scopeQuestions("pending").length}</a>
+        <a class="btn" href="#pending">待人工核对 · ${scopeQuestions("pending").length}</a>
       </div>
-      <p class="muted">答错后进入错题，连续答对 3 次移出，连续答对 5 次标为掌握。待核对题不计分。</p>
+      <p class="muted">答错后进入错题，连续答对 3 次移出，连续答对 5 次标为掌握。待人工核对题不计分。</p>
     </div>
     <div class="card stack">
       <h2>分组练习</h2>
@@ -260,24 +280,28 @@ function renderPractice() {
 
 function renderQuestionList() {
   const list = scopeQuestions(route);
-  const canContinue = state.rounds[`run-${route}`] && !state.rounds[`run-${route}`].done;
+  const round = state.rounds[route === "pending" ? conflictRound : `run-${route}`];
+  const canContinue = round && !round.done;
+  const showReview = route === "pending" && answerReviewSync;
   screen.innerHTML = `
     <div class="card stack">
       <div class="row spread">
         <h2 tabindex="-1" data-focus>${titleFor(route)} <span class="badge">${list.length} 题</span></h2>
         ${list.length || canContinue ? `<a class="btn primary" href="#run-${route}">${canContinue ? "继续练习" : "开始练习"}</a>` : ""}
       </div>
+      ${showReview ? '<p class="muted">这里只列出核查后发现答案不一致的题。<a href="/sat-answer-reviews/">我的核对记录</a></p>' : ""}
       ${list.length ? `<div class="items">${list.map(q => `
         <div class="item row">
-          <div><strong>${q.id}</strong> <span class="muted">${html(q.source)}</span></div>
+          <div><strong>${q.id}</strong> <span class="muted">${html(q.source)}</span>${showReview ? `<p class="muted">${html(statusFor(q))}${q.pendingReview?.otherAnswer ? ` · 题库目前倾向 ${html(q.pendingReview.suggestedAnswer || q.answer)}，另一资料为 ${html(q.pendingReview.otherAnswer.letter)}` : ""}</p>` : ""}</div>
           <a class="btn" href="#q-${q.id}">练习此题</a>
+          ${showReview ? `<a class="btn" href="#${answerReviewPrefix}${q.id}">查看核对说明</a>` : ""}
           ${route === "questions" ? `<button class="btn" data-action="remove-question" data-id="${q.id}">取消收藏</button>` : ""}
-        </div>`).join("")}</div>` : `<p class="muted">${route === "questions" ? "点题目上的「收藏题目」即可在这里重刷。" : "当前没有需要复习的题目。"}</p>`}
+        </div>`).join("")}</div>` : `<p class="muted">${route === "questions" ? "点题目上的「收藏题目」即可在这里重刷。" : route === "pending" ? "这个题型没有已确认存在答案争议的题。" : "当前没有需要复习的题目。"}</p>`}
     </div>`;
 }
 
 function backRoute() {
-  if (route.startsWith("run-")) return route.slice(4);
+  if (route.startsWith("run-")) return scopeForRound(route);
   if (route.startsWith("q-") && state.favorites[route.slice(2)]) return "questions";
   return "practice";
 }
@@ -293,15 +317,25 @@ function answerExplanationHtml(question, review) {
     return explanation + sourceNote;
   }
 
-  const open = screen.querySelector(".pending-review[open]")?.dataset.questionId === question.id;
+  const directReview = route.startsWith(answerReviewPrefix);
+  const previousDetails = screen.querySelector(directReview ? 'article[aria-label="题目核对"] .pending-review' : ".pending-review");
+  const open = previousDetails?.dataset.questionId === question.id
+    ? previousDetails.open : directReview;
+  const suggested = review.suggestedAnswer || question.answer;
+  const reason = review.kind === "reference"
+    ? "题库保留了参考答案与解析，现有资料还无法独立确认同卷答案。"
+    : review.otherAnswer && suggested
+      ? `题库目前倾向 ${suggested}。${review.otherAnswer.source}记录为 ${review.otherAnswer.letter}。${review.reason}`
+      : review.reason;
   const fields = [
-    ["待核原因", review.reason],
-    ["分析与依据", review.evidence || question.explanation],
-    ["具体要查", review.check],
+    [needsManualReview(question) ? "答案为什么有争议" : "资料情况", reason],
+    ["题文分析", review.evidence || question.explanation],
+    ["题库需核查的资料", review.check],
+    ["已核查的资料", review.audit],
     ["资料定位", review.source]
   ];
   return `<details class="pending-review" data-question-id="${html(question.id)}"${open ? " open" : ""}>
-    <summary>待核对说明</summary>
+    <summary>${needsManualReview(question) ? "待人工核对说明" : "参考答案与资料说明"}</summary>
     <dl>${fields.filter(([, value]) => value).map(([label, value]) =>
       `<div><dt>${label}</dt><dd>${html(value)}</dd></div>`
     ).join("")}</dl>
@@ -309,10 +343,15 @@ function answerExplanationHtml(question, review) {
 }
 
 function answerFeedbackHtml(q, pending, label, tone, unavailable) {
+  const option = pending && q.options[LETTERS.indexOf(q.answer)]?.text;
+  const shortAnswer = option && option.length <= 75 ? ` · ${html(option)}` : "";
+  const manual = needsManualReview(q);
   return `<div class="feedback" tabindex="-1" data-feedback>
     ${hasAnswer(q)
-      ? `<p class="${tone}"><strong>${label} · ${q.answer}</strong></p>`
-      : `<p><strong>${unavailable}</strong></p>`}
+      ? `<p class="${tone}"><strong>${label} · ${q.answer}${shortAnswer}</strong></p>`
+      : `<p><strong>${manual ? "答案有争议，暂不计分。" : unavailable}</strong></p>`}
+    ${pending && pending !== reviewReasons.reference ? `<p class="muted">${manual ? "待人工核对 · " : ""}${html(pending)}</p>` : ""}
+    ${q.status === "text_verified" ? '<p class="muted">答案依据题文和选项核定。</p>' : ""}
     ${q.clue ? `<p><strong>关键线索</strong> · ${html(q.clue)}</p>` : ""}
     ${answerExplanationHtml(q, pending && q.pendingReview)}
     ${q.formattingNote && !q.formatNote ? `<p class="muted">${html(q.formattingNote)}</p>` : ""}
@@ -320,7 +359,30 @@ function answerFeedbackHtml(q, pending, label, tone, unavailable) {
       <summary>查看四个选项的分析</summary>
       <ol type="A">${q.optionAnalysis.map(analysis => `<li>${html(analysis)}</li>`).join("")}</ol>
     </details>` : ""}
+    ${answerReviewSync && (manual || recordFor(q.id)) ? `<div class="answer-review-entry" data-review-id="${q.id}">${answerReviewEntryHtml(q.id)}</div>` : ""}
   </div>`;
+}
+
+function recordFor(id) {
+  return answerReviewState?.words[SATCollection.key(collectionCategory, id)];
+}
+
+function answerReviewEntryHtml(id) {
+  const saved = recordFor(id);
+  const summary = saved?.answer
+    ? `${saved.answer} · ${saved.answerText}（${SATAnswerReview.labels[saved.basis]}）`
+    : saved ? "暂无法确认" : "";
+  return `${summary ? `<p role="status"><strong>我的核对记录</strong> · ${html(summary)}</p>` : ""}
+    <div class="actions">
+      <button type="button" class="btn" data-action="answer-review" data-id="${id}">${saved ? "修改核对记录" : "补充核对结果"}</button>
+      <a href="/sat-answer-reviews/">我的核对记录</a>
+    </div>`;
+}
+
+function refreshAnswerReview() {
+  const entry = screen.querySelector("[data-review-id]");
+  if (!entry) return;
+  entry.innerHTML = answerReviewEntryHtml(entry.dataset.reviewId);
 }
 
 function optionTextHtml(option, letter) {
@@ -339,19 +401,22 @@ function updateCollectionButton() {
   button.setAttribute("aria-pressed", String(saved));
 }
 
-function renderCollectedQuestion(q) {
-  const back = '<a class="btn" href="/sat-collection/">返回我的收录</a>';
-  if (!isCollected(q.id)) {
-    const waiting = !collectionSync.ready || ["pending", "syncing"].includes(collectionSync.status);
+function renderSavedQuestion(q, reviewing) {
+  const back = reviewing ? '<a class="btn" href="#pending">返回待人工核对</a>'
+    : '<a class="btn" href="/sat-collection/">返回我的收录</a>';
+  const saved = reviewing ? needsManualReview(q) || recordFor(q.id) : isCollected(q.id);
+  if (!saved) {
+    const sync = reviewing ? answerReviewSync : collectionSync;
+    const waiting = !sync.ready || ["pending", "syncing"].includes(sync.status);
     screen.innerHTML = `<div class="card stack">
-      <h2 tabindex="-1" data-focus>收录题目</h2>
-      ${waiting ? '<p class="collection-waiting">正在读取收录记录…</p>' : "<p>当前收录列表中没有此题。</p>"}
+      <h2 tabindex="-1" data-focus>${reviewing ? "题目核对" : "收录题目"}</h2>
+      ${waiting ? '<p class="saved-question-waiting">正在读取记录…</p>' : `<p>${reviewing ? "这道题目前不在人工核对列表中。" : "当前收录列表中没有此题。"}</p>`}
       ${back}
     </div>`;
     return;
   }
   const pending = statusFor(q);
-  screen.innerHTML = `<article class="card stack" aria-label="收录题目">
+  screen.innerHTML = `<article class="card stack" aria-label="${reviewing ? "题目核对" : "收录题目"}">
     <div class="row spread">
       <h2 tabindex="-1" data-focus>${SATCollection.categories[collectionCategory]} ${q.id}</h2>
       ${back}
@@ -361,7 +426,7 @@ function renderCollectedQuestion(q) {
     <p class="prompt" lang="en">${runHtml(q.promptRuns, q.prompt)}</p>
     <div class="options" aria-label="选项">${q.options.map((option, i) =>
       `<div class="answer">${optionTextHtml(option, LETTERS[i])}</div>`).join("")}</div>
-    ${answerFeedbackHtml(q, pending, pending ? "参考答案" : "正确答案", pending ? "muted" : "good", "答案待核对，本题不计分。")}
+    ${answerFeedbackHtml(q, pending, pending ? "参考答案" : "正确答案", pending ? "muted" : "good", "暂无参考答案，本题不计分。")}
   </article>`;
 }
 
@@ -375,8 +440,8 @@ function renderRound() {
     const correct = scored.filter(id => answers[id] === questionById.get(id).answer).length;
     screen.innerHTML = `<div class="card stack">
       <h2 tabindex="-1" data-focus>${roundTitle()}完成</h2>
-      <p>本轮已练 ${ids.length} 题 · ${scored.length ? `答对 ${correct}/${scored.length} 道计分题` : "本轮为待核对练习"}</p>
-      ${scored.length !== ids.length ? `<p class="muted">${ids.length - scored.length} 道待核对题不计分。</p>` : ""}
+      <p>本轮已练 ${ids.length} 题 · ${scored.length ? `答对 ${correct}/${scored.length} 道计分题` : "本轮为参考练习"}</p>
+      ${scored.length !== ids.length ? `<p class="muted">${ids.length - scored.length} 道参考练习题不计分。</p>` : ""}
       <div class="actions"><button class="btn primary" data-action="restart">再练一轮</button>${back}
         ${scopeQuestions("wrong").length ? '<a class="btn" href="#wrong">去错题重练</a>' : ""}</div>
     </div>`;
@@ -421,7 +486,7 @@ function renderRound() {
         </div>`;
       }).join("")}</div>
       ${answer ? answerFeedbackHtml(q, pending, pending ? "参考答案" : result === "correct" ? "答对了" : "正确答案",
-        pending ? "muted" : result === "correct" ? "good" : "bad", "已记录你的选择。答案待核对，本题不计分。") : ""}
+        pending ? "muted" : result === "correct" ? "good" : "bad", "暂无参考答案，本题不计分。已记下你练习时的选择。") : ""}
       <div class="actions">
         ${answer && collectionSync ? `<button type="button" class="btn" data-action="collect" data-id="${q.id}" aria-pressed="${isCollected(q.id)}">${isCollected(q.id) ? "已收录" : "收录"}</button>` : ""}
         <button class="btn" data-action="favorite" aria-pressed="${!!state.favorites[q.id]}">${state.favorites[q.id] ? "★ 已收藏题目" : "☆ 收藏题目"}</button>
@@ -429,6 +494,9 @@ function renderRound() {
         ${answer ? `<button class="btn primary" data-action="next">${index + 1 === ids.length ? "完成本轮" : "下一题"}</button>` : ""}
       </div>
     </article>`;
+  window.SATOptionElimination?.decorate(screen, {
+    category: collectionCategory, roundId: round.runId || route, questionId: q.id, answered: !!answer
+  });
 }
 
 function renderWordList() {
@@ -503,7 +571,7 @@ function renderFlashcard() {
 
 function startRound() {
   const candidates = route.startsWith("q-") ? [questionById.get(route.slice(2))]
-    : scopeQuestions(route.replace(/^run-/, ""));
+    : scopeQuestions(scopeForRound(route));
   if (!candidates.length || !candidates[0]) return false;
   updateState(data => {
     const runId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -531,16 +599,19 @@ function extendSavedSets() {
 }
 
 function readRoute(focus = false) {
-  const requested = location.hash.slice(1);
+  const hash = location.hash.slice(1);
+  const requested = hash === "run-pending" ? conflictRound : hash;
   const group = /^set-([1-9]\d*)$/.exec(requested);
   const isRound = !!(group && Number(group[1]) <= groupCount)
     || (requested.startsWith("q-") && questionById.has(requested.slice(2)))
-    || (requested.startsWith("run-") && Object.hasOwn(headings, requested.slice(4)));
+    || (requested.startsWith("run-") && Object.hasOwn(headings, scopeForRound(requested)));
   if (collectionSync && requested.startsWith("collected-") && questionById.has(requested.slice(10))) {
+    route = requested;
+  } else if (answerReviewSync && requested.startsWith(answerReviewPrefix) && questionById.has(requested.slice(answerReviewPrefix.length))) {
     route = requested;
   } else if (isRound) {
     route = requested;
-    if (!state.rounds[route] && !startRound()) route = requested.slice(4);
+    if (!state.rounds[route] && !startRound()) route = scopeForRound(requested);
   } else {
     const isWordRoute = wordCount && ["words", "memorize"].includes(requested);
     route = Object.hasOwn(headings, requested) || isWordRoute ? requested : "practice";
@@ -575,7 +646,7 @@ function toggle(object, key, value = true) {
 
 screen.addEventListener("click", event => {
   const button = event.target.closest("button[data-action]");
-  if (!button) return;
+  if (!button || button.disabled) return;
   const { action, letter, id, key } = button.dataset;
   const round = state.rounds[route];
   const qid = round?.ids[round.index];
@@ -589,6 +660,24 @@ screen.addEventListener("click", event => {
       if (!round?.answers[qid] || !collectionSync) return;
       collectionState = collectionSync.change(data => toggle(data.favorites, SATCollection.key(collectionCategory, qid)));
       updateCollectionButton();
+      return;
+    }
+    case "answer-review": {
+      const question = questionById.get(id);
+      const key = SATCollection.key(collectionCategory, id);
+      if (!answerReviewSync || !key || !question || (!needsManualReview(question) && !recordFor(id))) return;
+      const account = answerReviewSync.key;
+      answerReviewDialog = SATAnswerReview.open(question, recordFor(id), record => {
+        if (answerReviewSync.key !== account) throw new Error("账号已切换，请在当前账号重新打开题目。");
+        answerReviewState = answerReviewSync.change(data => { data.words[key] = record; });
+        if (!answerReviewSync.storageAvailable && !answerReviewSync.user) {
+          throw new Error("浏览器无法保存记录。登录后可保存到账号。");
+        }
+        refreshAnswerReview();
+      });
+      answerReviewDialog.addEventListener("close", () => {
+        screen.querySelector('[data-action="answer-review"]')?.focus();
+      }, { once: true });
       return;
     }
     case "review": updateState(data => {
@@ -697,6 +786,7 @@ async function initialize() {
         state = next;
         if (details?.accountChanged) {
           flash = null;
+          window.SATOptionElimination?.clear();
           excludedWords.clear();
           if (route === "memorize") location.hash = "words";
         }
@@ -720,13 +810,34 @@ async function initialize() {
             else updateCollectionButton();
           },
           onStatus: () => {
-            if (route.startsWith("collected-") && screen.querySelector(".collection-waiting")) render();
+            if (route.startsWith("collected-") && screen.querySelector(".saved-question-waiting")) render();
           }
         });
         collectionState = collectionSync.load();
       } catch (error) {
         collectionSync = null;
         console.warn("暂时无法读取收录", error.message);
+      }
+    }
+    if (window.SATAnswerReview && window.SATCollection && Object.hasOwn(SATCollection.categories, collectionCategory)) {
+      try {
+        answerReviewSync = new SATQuestionSync({
+          namespace: SATAnswerReview.namespace,
+          ui: false,
+          onChange: (next, details) => {
+            answerReviewState = next;
+            if (details?.accountChanged && answerReviewDialog?.open) answerReviewDialog.close();
+            if (route.startsWith(answerReviewPrefix)) render();
+            else refreshAnswerReview();
+          },
+          onStatus: () => {
+            if (route.startsWith(answerReviewPrefix) && screen.querySelector(".saved-question-waiting")) render();
+          }
+        });
+        answerReviewState = answerReviewSync.load();
+      } catch (error) {
+        answerReviewSync = null;
+        console.warn("暂时无法读取核对记录", error.message);
       }
     }
     await progressSync.prepare();
@@ -736,6 +847,7 @@ async function initialize() {
     window.addEventListener("hashchange", () => readRoute(true));
     progressSync.init().catch(error => console.warn("账号同步初始化未完成", error.message));
     collectionSync?.init().catch(error => console.warn("收录同步初始化未完成", error.message));
+    answerReviewSync?.init().catch(error => console.warn("核对记录同步初始化未完成", error.message));
   } catch (error) {
     console.error(error);
     screen.innerHTML = '<div class="card stack"><h2>题库暂时无法加载</h2><p>请刷新页面后再试。</p></div>';

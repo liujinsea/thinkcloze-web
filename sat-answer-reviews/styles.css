@@ -1,0 +1,6 @@
+.answer-review-rows { margin: 0; padding: 0; list-style: none; }
+.answer-review-item { min-width: 0; overflow-wrap: anywhere; }
+.answer-review-fields { display: grid; gap: 8px; margin-bottom: 0; }
+.answer-review-fields dt { font-size: .88rem; font-weight: 650; }
+.answer-review-fields dd { margin: 1px 0 0; white-space: pre-wrap; }
+.answer-review-item time { display: block; }

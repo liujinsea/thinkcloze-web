@@ -1,3 +1,4 @@
+.practice-hub .site-header nav { flex-wrap: wrap; }
 .practice-hub .site-header { padding-bottom: 6px; }
 .practice-hub .intro { max-width: 700px; line-height: 1.7; }
 .hub-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }

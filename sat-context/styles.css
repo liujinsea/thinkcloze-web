@@ -107,6 +107,13 @@ footer { margin-top: 22px; }
 .pending-review dl { display: grid; gap: 8px; margin: 0 0 4px; }
 .pending-review dt { font-size: .88rem; font-weight: 650; }
 .pending-review dd { margin: 1px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.answer-review-entry { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.answer-review-entry p { margin-bottom: 7px; overflow-wrap: anywhere; }
+.answer-review-dialog select, .answer-review-dialog textarea {
+  width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px;
+  font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 8px;
+}
+.answer-review-dialog textarea { resize: vertical; }
 .option-analysis { margin-top: 8px; }
 .option-analysis summary { cursor: pointer; font-weight: 650; }
 .option-analysis ol { margin: 6px 0 0; padding-inline-start: 25px; }
