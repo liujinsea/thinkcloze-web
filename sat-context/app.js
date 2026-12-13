@@ -154,7 +154,6 @@ const reviewReasons = {
 };
 let answerReviewSync;
 let answerReviewState;
-let answerReviewDialog;
 let flash = null;
 const excludedWords = new Set();
 
@@ -294,7 +293,7 @@ function renderQuestionList() {
         <div class="item row">
           <div><strong>${q.id}</strong> <span class="muted">${html(q.source)}</span>${showReview ? `<p class="muted">${html(statusFor(q))}${q.pendingReview?.otherAnswer ? ` · 题库目前倾向 ${html(q.pendingReview.suggestedAnswer || q.answer)}，另一资料为 ${html(q.pendingReview.otherAnswer.letter)}` : ""}</p>` : ""}</div>
           <a class="btn" href="#q-${q.id}">练习此题</a>
-          ${showReview ? `<a class="btn" href="#${answerReviewPrefix}${q.id}">查看核对说明</a>` : ""}
+          ${showReview ? `<a class="btn" href="#${answerReviewPrefix}${q.id}">${recordFor(q.id)?.answer ? `已选 ${html(recordFor(q.id).answer)} · 修改` : "核对答案"}</a>` : ""}
           ${route === "questions" ? `<button class="btn" data-action="remove-question" data-id="${q.id}">取消收藏</button>` : ""}
         </div>`).join("")}</div>` : `<p class="muted">${route === "questions" ? "点题目上的「收藏题目」即可在这里重刷。" : route === "pending" ? "这个题型没有已确认存在答案争议的题。" : "当前没有需要复习的题目。"}</p>`}
     </div>`;
@@ -346,12 +345,14 @@ function answerFeedbackHtml(q, pending, label, tone, unavailable) {
   const option = pending && q.options[LETTERS.indexOf(q.answer)]?.text;
   const shortAnswer = option && option.length <= 75 ? ` · ${html(option)}` : "";
   const manual = needsManualReview(q);
+  const showChoices = answerReviewSync && (manual || recordFor(q.id)) && !route.startsWith(answerReviewPrefix);
   return `<div class="feedback" tabindex="-1" data-feedback>
     ${hasAnswer(q)
       ? `<p class="${tone}"><strong>${label} · ${q.answer}${shortAnswer}</strong></p>`
       : `<p><strong>${manual ? "答案有争议，暂不计分。" : unavailable}</strong></p>`}
     ${pending && pending !== reviewReasons.reference ? `<p class="muted">${manual ? "待人工核对 · " : ""}${html(pending)}</p>` : ""}
     ${q.status === "text_verified" ? '<p class="muted">答案依据题文和选项核定。</p>' : ""}
+    ${showChoices ? answerReviewEntryHtml(q) : ""}
     ${q.clue ? `<p><strong>关键线索</strong> · ${html(q.clue)}</p>` : ""}
     ${answerExplanationHtml(q, pending && q.pendingReview)}
     ${q.formattingNote && !q.formatNote ? `<p class="muted">${html(q.formattingNote)}</p>` : ""}
@@ -359,7 +360,6 @@ function answerFeedbackHtml(q, pending, label, tone, unavailable) {
       <summary>查看四个选项的分析</summary>
       <ol type="A">${q.optionAnalysis.map(analysis => `<li>${html(analysis)}</li>`).join("")}</ol>
     </details>` : ""}
-    ${answerReviewSync && (manual || recordFor(q.id)) ? `<div class="answer-review-entry" data-review-id="${q.id}">${answerReviewEntryHtml(q.id)}</div>` : ""}
   </div>`;
 }
 
@@ -367,22 +367,46 @@ function recordFor(id) {
   return answerReviewState?.words[SATCollection.key(collectionCategory, id)];
 }
 
-function answerReviewEntryHtml(id) {
-  const saved = recordFor(id);
-  const summary = saved?.answer
-    ? `${saved.answer} · ${saved.answerText}（${SATAnswerReview.labels[saved.basis]}）`
-    : saved ? "暂无法确认" : "";
-  return `${summary ? `<p role="status"><strong>我的核对记录</strong> · ${html(summary)}</p>` : ""}
-    <div class="actions">
-      <button type="button" class="btn" data-action="answer-review" data-id="${id}">${saved ? "修改核对记录" : "补充核对结果"}</button>
-      <a href="/sat-answer-reviews/">我的核对记录</a>
-    </div>`;
+function reviewStatus(id) {
+  const answer = recordFor(id)?.answer;
+  if (!answer) return "点选即保存";
+  if (!answerReviewSync.storageAvailable && answerReviewSync.status !== "saved") {
+    return answerReviewSync.user ? `已选 ${answer}，等待同步` : "本机无法保存，请登录后重试";
+  }
+  if (!answerReviewSync.user) return `已保存 ${answer} · 本机`;
+  if (answerReviewSync.status === "saved") return `已保存 ${answer} · 已同步`;
+  return `已保存 ${answer} · 待同步`;
+}
+
+function answerReviewEntryHtml(q, fullOptions = false) {
+  const saved = recordFor(q.id)?.answer;
+  return `<div class="answer-review-entry" data-review-id="${q.id}">
+    <div class="row spread">
+      <strong>我的核对答案</strong>
+      <span role="status" class="muted">${html(reviewStatus(q.id))}</span>
+    </div>
+    <div role="group" aria-label="选择核对答案" class="${fullOptions ? "options" : "review-letters"}">
+      ${q.options.map((option, i) => `
+        <button type="button" class="${fullOptions ? "answer" : "btn"}" data-action="answer-review"
+          data-id="${q.id}" data-letter="${LETTERS[i]}" aria-pressed="${saved === LETTERS[i]}">
+          ${fullOptions ? optionTextHtml(option, LETTERS[i]) : LETTERS[i]}
+        </button>`).join("")}
+    </div>
+    <a class="review-record-link" href="/sat-answer-reviews/">我的核对记录</a>
+  </div>`;
 }
 
 function refreshAnswerReview() {
   const entry = screen.querySelector("[data-review-id]");
   if (!entry) return;
-  entry.innerHTML = answerReviewEntryHtml(entry.dataset.reviewId);
+  const id = entry.dataset.reviewId;
+  const saved = recordFor(id)?.answer;
+  for (const choice of entry.querySelectorAll("[data-letter]")) {
+    choice.setAttribute("aria-pressed", String(choice.dataset.letter === saved));
+  }
+  const status = entry.querySelector('[role="status"]');
+  const message = reviewStatus(id);
+  if (message !== status.textContent) status.textContent = message;
 }
 
 function optionTextHtml(option, letter) {
@@ -424,8 +448,8 @@ function renderSavedQuestion(q, reviewing) {
     <div class="row"><p class="muted">${html(q.source)}</p>${pending ? `<span class="badge">${pending}</span>` : ""}</div>
     ${readingHtml(q)}
     <p class="prompt" lang="en">${runHtml(q.promptRuns, q.prompt)}</p>
-    <div class="options" aria-label="选项">${q.options.map((option, i) =>
-      `<div class="answer">${optionTextHtml(option, LETTERS[i])}</div>`).join("")}</div>
+    ${reviewing ? answerReviewEntryHtml(q, true) : `<div class="options" aria-label="选项">${q.options.map((option, i) =>
+      `<div class="answer">${optionTextHtml(option, LETTERS[i])}</div>`).join("")}</div>`}
     ${answerFeedbackHtml(q, pending, pending ? "参考答案" : "正确答案", pending ? "muted" : "good", "暂无参考答案，本题不计分。")}
   </article>`;
 }
@@ -666,18 +690,17 @@ screen.addEventListener("click", event => {
       const question = questionById.get(id);
       const key = SATCollection.key(collectionCategory, id);
       if (!answerReviewSync || !key || !question || (!needsManualReview(question) && !recordFor(id))) return;
-      const account = answerReviewSync.key;
-      answerReviewDialog = SATAnswerReview.open(question, recordFor(id), record => {
-        if (answerReviewSync.key !== account) throw new Error("账号已切换，请在当前账号重新打开题目。");
-        answerReviewState = answerReviewSync.change(data => { data.words[key] = record; });
-        if (!answerReviewSync.storageAvailable && !answerReviewSync.user) {
-          throw new Error("浏览器无法保存记录。登录后可保存到账号。");
-        }
+      if (!/^[ABCD]$/.test(letter)) return;
+      try {
+        answerReviewState = answerReviewSync.change(data => {
+          if (data.words[key]?.answer !== letter) {
+            data.words[key] = SATAnswerReview.record(question, letter, data.words[key]);
+          }
+        });
         refreshAnswerReview();
-      });
-      answerReviewDialog.addEventListener("close", () => {
-        screen.querySelector('[data-action="answer-review"]')?.focus();
-      }, { once: true });
+      } catch {
+        button.closest("[data-review-id]").querySelector('[role="status"]').textContent = "保存失败，请重试";
+      }
       return;
     }
     case "review": updateState(data => {
@@ -824,14 +847,14 @@ async function initialize() {
         answerReviewSync = new SATQuestionSync({
           namespace: SATAnswerReview.namespace,
           ui: false,
-          onChange: (next, details) => {
+          onChange: next => {
             answerReviewState = next;
-            if (details?.accountChanged && answerReviewDialog?.open) answerReviewDialog.close();
-            if (route.startsWith(answerReviewPrefix)) render();
+            if (route === "pending" || route.startsWith(answerReviewPrefix)) render();
             else refreshAnswerReview();
           },
           onStatus: () => {
             if (route.startsWith(answerReviewPrefix) && screen.querySelector(".saved-question-waiting")) render();
+            else refreshAnswerReview();
           }
         });
         answerReviewState = answerReviewSync.load();

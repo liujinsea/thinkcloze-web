@@ -38,12 +38,11 @@
     if (record.source) row.append(element("p", record.source, "muted"));
 
     const fields = element("dl", "", "answer-review-fields");
-    fields.append(
-      detail("我的记录", answer(record.answer, record.answerText, "暂无法确认")),
-      detail("记录时的题库参考", answer(record.referenceAnswer, record.referenceText, "暂无参考答案")),
-      detail("核对方式", reviews.labels[record.basis])
-    );
-    if (record.note) fields.append(detail("依据或补充资料", record.note));
+    fields.append(detail("我的答案", answer(record.answer, record.answerText, "暂无法确认")));
+    if (record.basis !== "choice") {
+      fields.append(detail("核对方式", reviews.labels[record.basis]));
+    }
+    if (record.note) fields.append(detail("之前的备注", record.note));
     row.append(fields);
     if (record.updatedAt) {
       const date = new Date(record.updatedAt);
@@ -69,7 +68,7 @@
     const empty = element("div", "", "stack");
     const link = element("a", "去 SAT 练习", "btn primary");
     link.href = "/sat-practice/";
-    empty.append(element("p", "还没有核对记录。有新线索时，可在「待人工核对」的题目下点「补充核对结果」。这里只保存你自己补充的记录。"), link);
+    empty.append(element("p", "还没有核对记录。打开「待人工核对」里的题目，点 A、B、C 或 D 就能保存。"), link);
     list.replaceChildren(empty);
   }
 
