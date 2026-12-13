@@ -141,6 +141,9 @@ let practiceYear = new URLSearchParams(location.search).get("year") || "";
 let state;
 let route = "practice";
 let progressSync;
+let collectionSync;
+let collectionState;
+const collectionCategory = location.pathname.split("/")[1];
 let flash = null;
 const excludedWords = new Set();
 
@@ -210,6 +213,7 @@ function render() {
 
   if (route === "practice") renderPractice();
   else if (Object.hasOwn(headings, route)) renderQuestionList();
+  else if (route.startsWith("collected-")) renderCollectedQuestion(questionById.get(route.slice(10)));
   else if (route === "words") renderWordList();
   else if (route === "memorize") renderFlashcard();
   else renderRound();
@@ -304,6 +308,63 @@ function answerExplanationHtml(question, review) {
   </details>`;
 }
 
+function answerFeedbackHtml(q, pending, label, tone, unavailable) {
+  return `<div class="feedback" tabindex="-1" data-feedback>
+    ${hasAnswer(q)
+      ? `<p class="${tone}"><strong>${label} · ${q.answer}</strong></p>`
+      : `<p><strong>${unavailable}</strong></p>`}
+    ${q.clue ? `<p><strong>关键线索</strong> · ${html(q.clue)}</p>` : ""}
+    ${answerExplanationHtml(q, pending && q.pendingReview)}
+    ${q.formattingNote && !q.formatNote ? `<p class="muted">${html(q.formattingNote)}</p>` : ""}
+    ${q.optionAnalysis?.length ? `<details class="option-analysis">
+      <summary>查看四个选项的分析</summary>
+      <ol type="A">${q.optionAnalysis.map(analysis => `<li>${html(analysis)}</li>`).join("")}</ol>
+    </details>` : ""}
+  </div>`;
+}
+
+function optionTextHtml(option, letter) {
+  return `<span class="letter">${letter}</span> <span lang="en">${runHtml(option.runs, option.text)}</span>`;
+}
+
+function isCollected(id) {
+  return !!collectionState?.favorites[SATCollection.key(collectionCategory, id)];
+}
+
+function updateCollectionButton() {
+  const button = screen.querySelector('[data-action="collect"]');
+  if (!button) return;
+  const saved = isCollected(button.dataset.id);
+  button.textContent = saved ? "已收录" : "收录";
+  button.setAttribute("aria-pressed", String(saved));
+}
+
+function renderCollectedQuestion(q) {
+  const back = '<a class="btn" href="/sat-collection/">返回我的收录</a>';
+  if (!isCollected(q.id)) {
+    const waiting = !collectionSync.ready || ["pending", "syncing"].includes(collectionSync.status);
+    screen.innerHTML = `<div class="card stack">
+      <h2 tabindex="-1" data-focus>收录题目</h2>
+      ${waiting ? '<p class="collection-waiting">正在读取收录记录…</p>' : "<p>当前收录列表中没有此题。</p>"}
+      ${back}
+    </div>`;
+    return;
+  }
+  const pending = statusFor(q);
+  screen.innerHTML = `<article class="card stack" aria-label="收录题目">
+    <div class="row spread">
+      <h2 tabindex="-1" data-focus>${SATCollection.categories[collectionCategory]} ${q.id}</h2>
+      ${back}
+    </div>
+    <div class="row"><p class="muted">${html(q.source)}</p>${pending ? `<span class="badge">${pending}</span>` : ""}</div>
+    ${readingHtml(q)}
+    <p class="prompt" lang="en">${runHtml(q.promptRuns, q.prompt)}</p>
+    <div class="options" aria-label="选项">${q.options.map((option, i) =>
+      `<div class="answer">${optionTextHtml(option, LETTERS[i])}</div>`).join("")}</div>
+    ${answerFeedbackHtml(q, pending, pending ? "参考答案" : "正确答案", pending ? "muted" : "good", "答案待核对，本题不计分。")}
+  </article>`;
+}
+
 function renderRound() {
   const round = state.rounds[route];
   if (!round) return;
@@ -350,7 +411,7 @@ function renderRound() {
         return `<div class="option-row">
           <button class="answer" data-action="answer" data-letter="${letter}"
             ${answer ? `disabled data-result="${outcome}"` : ""}>
-            <span class="letter">${letter}</span> <span lang="en">${runHtml(opt.runs, opt.text)}</span>
+            ${optionTextHtml(opt, letter)}
             ${answer && outcome ? `<span class="badge">${label}</span>` : ""}
           </button>
           ${answer && wordCount ? `<div class="row spread option-gloss">
@@ -359,19 +420,10 @@ function renderRound() {
           </div>` : ""}
         </div>`;
       }).join("")}</div>
-      ${answer ? `<div class="feedback" tabindex="-1" data-feedback>
-        ${keyed
-          ? `<p class="${pending ? "muted" : result === "correct" ? "good" : "bad"}"><strong>${pending ? "参考答案" : result === "correct" ? "答对了" : "正确答案"} · ${q.answer}</strong></p>`
-          : '<p><strong>已记录你的选择。答案待核对，本题不计分。</strong></p>'}
-        ${q.clue ? `<p><strong>关键线索</strong> · ${html(q.clue)}</p>` : ""}
-        ${answerExplanationHtml(q, pending && q.pendingReview)}
-        ${q.formattingNote && !q.formatNote ? `<p class="muted">${html(q.formattingNote)}</p>` : ""}
-        ${q.optionAnalysis?.length ? `<details class="option-analysis">
-          <summary>查看四个选项的分析</summary>
-          <ol type="A">${q.optionAnalysis.map(analysis => `<li>${html(analysis)}</li>`).join("")}</ol>
-        </details>` : ""}
-      </div>` : ""}
+      ${answer ? answerFeedbackHtml(q, pending, pending ? "参考答案" : result === "correct" ? "答对了" : "正确答案",
+        pending ? "muted" : result === "correct" ? "good" : "bad", "已记录你的选择。答案待核对，本题不计分。") : ""}
       <div class="actions">
+        ${answer && collectionSync ? `<button type="button" class="btn" data-action="collect" data-id="${q.id}" aria-pressed="${isCollected(q.id)}">${isCollected(q.id) ? "已收录" : "收录"}</button>` : ""}
         <button class="btn" data-action="favorite" aria-pressed="${!!state.favorites[q.id]}">${state.favorites[q.id] ? "★ 已收藏题目" : "☆ 收藏题目"}</button>
         <button class="btn" data-action="review" aria-pressed="${!!item.review}">${item.review ? "已标记复习" : "标记复习"}</button>
         ${answer ? `<button class="btn primary" data-action="next">${index + 1 === ids.length ? "完成本轮" : "下一题"}</button>` : ""}
@@ -484,7 +536,9 @@ function readRoute(focus = false) {
   const isRound = !!(group && Number(group[1]) <= groupCount)
     || (requested.startsWith("q-") && questionById.has(requested.slice(2)))
     || (requested.startsWith("run-") && Object.hasOwn(headings, requested.slice(4)));
-  if (isRound) {
+  if (collectionSync && requested.startsWith("collected-") && questionById.has(requested.slice(10))) {
+    route = requested;
+  } else if (isRound) {
     route = requested;
     if (!state.rounds[route] && !startRound()) route = requested.slice(4);
   } else {
@@ -531,6 +585,12 @@ screen.addEventListener("click", event => {
       answer: { id: qid, correct: questionById.get(qid).answer === letter, verified: isScored(questionById.get(qid)) }
     }); break;
     case "favorite": updateState(data => toggle(data.favorites, qid)); break;
+    case "collect": {
+      if (!round?.answers[qid] || !collectionSync) return;
+      collectionState = collectionSync.change(data => toggle(data.favorites, SATCollection.key(collectionCategory, qid)));
+      updateCollectionButton();
+      return;
+    }
     case "review": updateState(data => {
       const item = data.progress[qid] ||= {};
       item.review = !item.review;
@@ -649,12 +709,33 @@ async function initialize() {
         }
       }
     });
+    if (window.SATCollection && Object.hasOwn(SATCollection.categories, collectionCategory)) {
+      try {
+        collectionSync = new SATQuestionSync({
+          namespace: SATCollection.namespace,
+          ui: false,
+          onChange: next => {
+            collectionState = next;
+            if (route.startsWith("collected-")) render();
+            else updateCollectionButton();
+          },
+          onStatus: () => {
+            if (route.startsWith("collected-") && screen.querySelector(".collection-waiting")) render();
+          }
+        });
+        collectionState = collectionSync.load();
+      } catch (error) {
+        collectionSync = null;
+        console.warn("暂时无法读取收录", error.message);
+      }
+    }
     await progressSync.prepare();
     state = loadState();
     extendSavedSets();
     readRoute();
     window.addEventListener("hashchange", () => readRoute(true));
     progressSync.init().catch(error => console.warn("账号同步初始化未完成", error.message));
+    collectionSync?.init().catch(error => console.warn("收录同步初始化未完成", error.message));
   } catch (error) {
     console.error(error);
     screen.innerHTML = '<div class="card stack"><h2>题库暂时无法加载</h2><p>请刷新页面后再试。</p></div>';

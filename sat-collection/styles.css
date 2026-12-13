@@ -1,0 +1,10 @@
+#collection-filter { min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }
+#collection-controls label { color: var(--muted); font-size: .88rem; }
+#collection-message:empty { display: none; }
+.collection-group + .collection-group { margin-top: 20px; }
+.collection-group h3 { margin-bottom: 8px; }
+.collection-item { align-items: flex-start; }
+.collection-item-summary { min-width: 0; overflow-wrap: anywhere; }
+.collection-item-summary > p { margin-top: 4px; }
+.collection-preview { font-family: Georgia, "Times New Roman", serif; }
+.collection-rows { margin: 0; padding: 0; list-style: none; }

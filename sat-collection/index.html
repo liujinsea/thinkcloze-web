@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="按题型查看已收录的 SAT 阅读原题和解析。">
+  <title>我的收录 | ThinkCloze</title>
+  <link rel="stylesheet" href="/sat-context/styles.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script async data-sat-auth src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/config.js"></script>
+  <script defer src="/sat-context/progress-state.js"></script>
+  <script defer src="/sat-context/account-sync.js"></script>
+  <script defer src="/sat-context/collection.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="site-header">
+      <nav aria-label="ThinkCloze">
+        <a class="brand" href="/">ThinkCloze</a>
+        <a href="/sat-practice/">SAT 题型练习</a>
+      </nav>
+      <h1>我的收录</h1>
+      <p class="intro">备课用的典型题集中在这里，按题型查看原题和解析。</p>
+      <div class="account-sync" aria-label="账号与同步">
+        <p id="sync-status" role="status">正在检查登录状态…</p>
+        <div class="actions">
+          <button class="btn" id="sync-login" type="button" aria-controls="sync-dialog">登录 / 注册</button>
+          <button class="btn" id="sync-now" type="button" hidden>立即同步</button>
+          <button class="btn" id="sync-logout" type="button" hidden>退出</button>
+        </div>
+      </div>
+    </header>
+    <p class="notice" id="storage-notice" role="status" hidden></p>
+    <section class="card stack" aria-labelledby="collection-title">
+      <div class="row spread">
+        <h2 id="collection-title" tabindex="-1">已收录 <span id="collection-count" class="count">0 题</span></h2>
+        <div id="collection-controls" class="row" hidden>
+          <label for="collection-filter">题型</label>
+          <select id="collection-filter">
+            <option value="">全部题型</option>
+          </select>
+        </div>
+      </div>
+      <p id="collection-message" class="muted" role="status"></p>
+      <div id="collection-list" class="stack" aria-busy="true">
+        <p>正在读取收录题目…</p>
+      </div>
+    </section>
+    <noscript>请开启 JavaScript 后查看我的收录。</noscript>
+  </main>
+  <dialog class="sync-dialog" id="sync-dialog" aria-labelledby="sync-title" aria-describedby="sync-hint">
+    <form class="stack" id="sync-form">
+      <h2 id="sync-title">登录后同步收录</h2>
+      <p class="muted" id="sync-hint">已有网站账号可直接登录，收录记录可在各设备查看。</p>
+      <div class="sync-field">
+        <label for="sync-email">邮箱</label>
+        <input id="sync-email" name="email" type="email" autocomplete="username" required autofocus>
+      </div>
+      <div class="sync-field">
+        <label for="sync-password">密码</label>
+        <input id="sync-password" name="password" type="password" minlength="6" autocomplete="current-password" required>
+      </div>
+      <p class="sync-message muted" id="sync-message" role="status"></p>
+      <div class="actions">
+        <button class="btn primary" id="sync-submit" type="submit" data-mode="login">登录</button>
+        <button class="btn" id="sync-register" type="submit" data-mode="register">注册</button>
+        <button class="btn" id="sync-cancel" type="button">取消</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

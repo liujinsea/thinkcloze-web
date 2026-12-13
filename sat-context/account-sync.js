@@ -138,14 +138,8 @@ class SATQuestionSync {
   async init() {
     await this.prepare();
     if (!this.client) {
-      try {
-        if (!window.supabase) await this.waitForSDK();
-        const config = window.THINKCLOZE_CONFIG || {};
-        if (window.supabase && config.SUPABASE_URL && config.SUPABASE_PUBLISHABLE_KEY) {
-          this.client = window.supabase.createClient(config.SUPABASE_URL, config.SUPABASE_PUBLISHABLE_KEY,
-            { auth: { persistSession: true, autoRefreshToken: true } });
-        }
-      } catch { /* Offline practice remains available. */ }
+      SATQuestionSync.sharedClient ??= this.connect();
+      this.client = await SATQuestionSync.sharedClient;
     }
     this.ready = true;
     if (this.client) {
@@ -186,6 +180,18 @@ class SATQuestionSync {
     window.addEventListener("storage", this.onStorage);
     document.addEventListener("visibilitychange", this.onFocus);
     return this.load();
+  }
+
+  async connect() {
+    try {
+      if (!window.supabase) await this.waitForSDK();
+      const config = window.THINKCLOZE_CONFIG || {};
+      if (window.supabase && config.SUPABASE_URL && config.SUPABASE_PUBLISHABLE_KEY) {
+        return window.supabase.createClient(config.SUPABASE_URL, config.SUPABASE_PUBLISHABLE_KEY,
+          { auth: { persistSession: true, autoRefreshToken: true } });
+      }
+    } catch { /* Offline practice remains available. */ }
+    return null;
   }
 
   waitForSDK() {
