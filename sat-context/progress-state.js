@@ -102,14 +102,21 @@
   function mergeEvents(a, b) {
     const unique = {};
     for (const raw of [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]) {
-      if (!object(raw) || !string(raw.id) || typeof raw.correct !== "boolean") continue;
+      if (!object(raw) || !string(raw.id)) continue;
+      const hasLetter = typeof raw.letter === "string" && /^[A-D]$/.test(raw.letter);
+      if (typeof raw.correct !== "boolean" && !(raw.correct === null && hasLetter)) continue;
       const event = { id: raw.id, clock: clock(raw.clock), correct: raw.correct };
-      if (typeof raw.letter === "string" && /^[A-D]$/.test(raw.letter)) event.letter = raw.letter;
+      if (hasLetter) event.letter = raw.letter;
       const previous = unique[event.id];
       write(unique, event.id, !previous || eventOrder(event, previous) > 0 ? event
         : eventOrder(event, previous) < 0 ? previous : deterministic(event, previous));
     }
-    return Object.values(unique).sort(eventOrder).slice(-5);
+    // History needs the last five choices. Mastery needs the last five scored
+    // events even if the question was later marked as disputed.
+    const sorted = Object.values(unique).sort(eventOrder);
+    if (sorted.length <= 5) return sorted;
+    const scored = new Set(sorted.filter(event => event.correct !== null).slice(-5));
+    return sorted.filter((event, index) => index >= sorted.length - 5 || scored.has(event));
   }
   function roundRecord(value) {
     if (!object(value) || !string(value.id)) return null;
@@ -264,6 +271,7 @@
       };
       for (const event of doc.events[qid] || []) {
         if (event.letter) (item.recent ||= []).push({ time: event.clock[0], letter: event.letter, correct: event.correct });
+        if (event.correct === null) continue;
         if (event.correct) {
           item.streak = Math.min(5, item.streak + 1);
           if (item.streak >= 3) item.wrong = false;
@@ -272,6 +280,7 @@
           item.streak = 0; item.wrong = true; item.mastered = false;
         }
       }
+      if (item.recent) item.recent = item.recent.slice(-5);
       if (own(doc.registers.review, qid)) item.review = doc.registers.review[qid].value === true;
       write(result.progress, qid, item);
     }
@@ -322,8 +331,11 @@
       const next = number(actors[actor]) + delta;
       write(actors, actor, next); write(doc.attempts, qid, actors);
       const answer = options && options.answer;
-      if (answer && answer.id === qid && answer.verified === true && typeof answer.correct === "boolean") {
-        const event = { id: JSON.stringify([actor, next]), clock: at, correct: answer.correct };
+      if (!answer || answer.id !== qid) continue;
+      const scored = answer.verified === true && typeof answer.correct === "boolean";
+      const unscored = answer.verified === false && typeof answer.letter === "string" && /^[A-D]$/.test(answer.letter);
+      if (scored || unscored) {
+        const event = { id: JSON.stringify([actor, next]), clock: at, correct: scored ? answer.correct : null };
         if (answer.letter) event.letter = answer.letter;
         write(doc.events, qid, mergeEvents(doc.events[qid], [event]));
       }

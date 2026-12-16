@@ -104,6 +104,30 @@ test("pending answers add attempts without disturbing verified streak or mastery
   assert.equal(doc.events.Q0001.length, 5);
 });
 
+test("unscored grammar choices sync without evicting scored answers or changing mastery", () => {
+  const attempt = (doc, letter, verified = false) => change(doc, "grammar", state => {
+    const p = state.progress.Q0001 ||= {};
+    p.attempts = (p.attempts || 0) + 1;
+  }, { id: "Q0001", verified, correct: letter === "A", letter });
+  let base = P.empty();
+  for (let i = 0; i < 5; i++) base = attempt(base, "A", true);
+  const pending = Array.from("ABCDCD").reduce((doc, letter) => attempt(doc, letter), base);
+  const merged = P.merge(base, pending, clone(pending));
+  const item = P.view(merged).progress.Q0001;
+  assert.equal(item.attempts, 11);
+  assert.equal(item.streak, 5);
+  assert.equal(item.mastered, true);
+  assert.equal(item.wrong, false);
+  assert.equal(item.recent.map(ev => ev.letter).join(""), "BCDCD");
+  assert(item.recent.every(ev => ev.correct === null && ev.time > 0));
+  const next = attempt(merged, "B", true);
+  const regraded = P.view(P.merge(next, pending)).progress.Q0001;
+  assert.equal(regraded.wrong, true);
+  assert.equal(regraded.streak, 0);
+  assert.deepEqual(regraded.recent.map(ev => ev.correct), [null, null, null, null, false]);
+  assert.equal(P.view(attempt(P.empty(), "invalid")).progress.Q0001.recent, undefined);
+});
+
 test("answer metadata without an increased attempt creates no event or new clock", () => {
   const doc = P.empty();
   const before = P.view(doc);

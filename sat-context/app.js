@@ -149,7 +149,7 @@ const answerReviewPrefix = "answer-review-";
 const conflictRound = "run-answer-conflicts";
 const reviewReasons = {
   reference: "参考答案",
-  conflict: "两份答案记录不一致",
+  conflict: "答案有争议，暂不计分",
   material: "资料不全，暂不计分",
   judgment: "题文依据不足，暂不计分"
 };
@@ -173,6 +173,7 @@ function updateState(change, options) {
 function statusFor(question) {
   if (isScored(question)) return "";
   const reason = question.pendingReview?.kind;
+  if (reason === "conflict" && question.pendingReview.summary) return question.pendingReview.summary;
   if (reason && Object.hasOwn(reviewReasons, reason)) return reviewReasons[reason];
   if (question.status === "answer_conflict") return reviewReasons.conflict;
   if (question.status === "incomplete_source" || !hasAnswer(question)) return reviewReasons.material;
@@ -315,12 +316,14 @@ function renderHistory() {
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
   });
   const formatTime = time => time > 0 && time <= 8640000000000000 ? date.format(time) : "";
+  const resultLabel = event => event.correct === null ? "不计分" : event.correct ? "答对" : "答错";
   const entries = practiced.map(q => {
     const item = progressFor(q.id);
     const last = item.recent?.at(-1);
-    const outcome = last ? `<strong class="${last.correct ? "good" : "bad"}">选 ${last.letter} · ${last.correct ? "答对" : "答错"}</strong>` : "";
+    const tone = last?.correct === null ? "muted" : last?.correct ? "good" : "bad";
+    const outcome = last ? `<strong class="${tone}">选 ${last.letter} · ${resultLabel(last)}</strong>` : "";
     const attempts = (item.recent || []).slice().reverse().map(event =>
-      `<li>${formatTime(event.time)} · 选 ${event.letter} · ${event.correct ? "答对" : "答错"}</li>`);
+      `<li>${formatTime(event.time)} · 选 ${event.letter} · ${resultLabel(event)}</li>`);
     return `<details class="item practice-record" data-record="${q.id}">
       <summary><strong>${q.id}</strong>　${outcome}　已答 ${item.attempts} 次
         <span class="muted">${formatTime(last?.time)} · ${html(q.source)}</span>
@@ -370,7 +373,7 @@ function renderQuestionList() {
         <h2 tabindex="-1" data-focus>${titleFor(route)} <span class="badge">${list.length} 题</span></h2>
         ${list.length || canContinue ? `<a class="btn primary" href="#run-${route}">${canContinue ? "继续练习" : "开始练习"}</a>` : ""}
       </div>
-      ${showReview ? '<p class="muted">这里只列出核查后发现答案不一致的题。<a href="/sat-answer-reviews/">我的核对记录</a></p>' : ""}
+      ${showReview ? '<p class="muted">这里只列出核对后仍有争议的题，练习时不计分。点「核对答案」选 A、B、C 或 D 即可保存。<a href="/sat-answer-reviews/">我的核对记录</a></p>' : ""}
       ${list.length ? `<div class="items">${list.map(q => `
         <div class="item row">
           <div><strong>${q.id}</strong> <span class="muted">${html(q.source)}</span>${showReview ? `<p class="muted">${html(statusFor(q))}${q.pendingReview?.otherAnswer ? ` · 题库目前倾向 ${html(q.pendingReview.suggestedAnswer || q.answer)}，另一资料为 ${html(q.pendingReview.otherAnswer.letter)}` : ""}</p>` : ""}</div>
