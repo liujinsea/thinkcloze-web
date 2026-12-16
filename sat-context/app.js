@@ -138,6 +138,7 @@ let questionById;
 let groupCount;
 let questionGroups = [];
 let practiceYear = new URLSearchParams(location.search).get("year") || "";
+const monthlyPractice = document.body.hasAttribute("data-practice-month");
 let state;
 let route = "practice";
 let progressSync;
@@ -221,7 +222,8 @@ function roundTitle() {
 function render() {
   document.getElementById("question-count").textContent = Object.keys(state.favorites).length;
   if (wordCount) wordCount.textContent = Object.keys(state.words).length;
-  const activeTab = ["words", "memorize"].includes(route) ? "words"
+  const activeTab = route === "history" ? "history"
+    : ["words", "memorize"].includes(route) ? "words"
     : ["questions", "run-questions"].includes(route) || (route.startsWith("q-") && state.favorites[route.slice(2)])
       ? "questions" : "practice";
   document.querySelectorAll(".tabs a").forEach(link => {
@@ -230,12 +232,24 @@ function render() {
   });
 
   if (route === "practice") renderPractice();
+  else if (route === "history") renderHistory();
   else if (Object.hasOwn(headings, route)) renderQuestionList();
   else if (route.startsWith("collected-")) renderSavedQuestion(questionById.get(route.slice(10)), false);
   else if (route.startsWith(answerReviewPrefix)) renderSavedQuestion(questionById.get(route.slice(answerReviewPrefix.length)), true);
   else if (route === "words") renderWordList();
   else if (route === "memorize") renderFlashcard();
   else renderRound();
+}
+
+function monthFor(question) {
+  const { year, month } = question;
+  return Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12
+    ? `${year}-${String(month).padStart(2, "0")}` : "";
+}
+
+function monthLabel(key) {
+  const [year, month] = key.split("-");
+  return `${year}年${Number(month)}月`;
 }
 
 function renderPractice() {
@@ -246,16 +260,29 @@ function renderPractice() {
   const showYearFilter = STORAGE_KEY === "thinkcloze_sat_context_v1";
   if (!showYearFilter) practiceYear = "";
   if (practiceYear && !years.includes(practiceYear)) practiceYear = "";
-  const sets = Array.from({ length: groupCount }, (_, index) => index).filter(index =>
-    !practiceYear || questionGroups[index].some(question => yearFor(question) === practiceYear)
-  ).map(index => {
+  // Keep each saved set's original number when displaying newer months first.
+  const groups = questionGroups.map((items, index) => ({ items, index, month: monthlyPractice ? monthFor(items[0]) : "" }));
+  if (monthlyPractice) groups.sort((a, b) => b.month.localeCompare(a.month));
+  const months = [...new Set(groups.map(group => group.month).filter(Boolean))];
+  const requestedMonth = new URLSearchParams(location.search).get("month");
+  const selectedMonth = months.includes(requestedMonth) ? requestedMonth : "";
+  const visibleGroups = groups.filter(({ items, month }) =>
+    (!practiceYear || items.some(question => yearFor(question) === practiceYear)) &&
+    (!selectedMonth || month === selectedMonth)
+  );
+  const sets = visibleGroups.map(({ index, month }) => {
     const scope = `set-${index + 1}`;
     const total = scopeQuestions(scope).length;
     const round = state.rounds[scope];
     const label = round?.done ? "已完成 · 可重刷"
       : round ? `继续 · 已答 ${Object.keys(round.answers).length}/${total}` : `${total} 题`;
-    return `<a class="set" href="#${scope}"><strong>${titleFor(scope)}</strong><span>${label}</span></a>`;
+    const date = month ? `<span class="set-month">${monthLabel(month)}</span>` : "";
+    return `<a class="set" href="#${scope}">${date}<strong>${titleFor(scope)}</strong><span>${label}</span></a>`;
   });
+  const filtered = selectedMonth ? visibleGroups.flatMap(group => group.items) : questions;
+  const groupSummary = selectedMonth
+    ? `已练 ${filtered.filter(q => progressFor(q.id).attempts).length}/${filtered.length} 题 · 已掌握 ${filtered.filter(q => progressFor(q.id).mastered).length} 题 · ${sets.length} 组`
+    : `${questions.length} 题 · ${groupCount} 组 · 每组最多 ${GROUP_SIZE} 题`;
   screen.innerHTML = `
     <div class="card stack">
       <h2 tabindex="-1" data-focus>专项练习</h2>
@@ -272,10 +299,65 @@ function renderPractice() {
     </div>
     <div class="card stack">
       <h2>分组练习</h2>
-      <p class="muted">${questions.length} 题 · ${groupCount} 组 · 每组最多 ${GROUP_SIZE} 题</p>
+      ${months.length ? `<div class="row"><label for="practice-month">题目月份</label><select id="practice-month">
+        <option value="">全部月份</option>${months.map(key => `<option value="${key}"${key === selectedMonth ? " selected" : ""}>${monthLabel(key)}</option>`).join("")}
+      </select></div>` : ""}
+      <p class="muted" aria-live="polite">${groupSummary}</p>
       <div class="sets">${sets.join("")}</div>
     </div>`;
 }
+
+function renderHistory() {
+  const practiced = questions.filter(q => progressFor(q.id).attempts);
+  const lastTime = q => progressFor(q.id).recent?.at(-1)?.time || 0;
+  practiced.sort((a, b) => lastTime(b) - lastTime(a));
+  const date = new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+  });
+  const formatTime = time => time > 0 && time <= 8640000000000000 ? date.format(time) : "";
+  const entries = practiced.map(q => {
+    const item = progressFor(q.id);
+    const last = item.recent?.at(-1);
+    const outcome = last ? `<strong class="${last.correct ? "good" : "bad"}">选 ${last.letter} · ${last.correct ? "答对" : "答错"}</strong>` : "";
+    const attempts = (item.recent || []).slice().reverse().map(event =>
+      `<li>${formatTime(event.time)} · 选 ${event.letter} · ${event.correct ? "答对" : "答错"}</li>`);
+    return `<details class="item practice-record" data-record="${q.id}">
+      <summary><strong>${q.id}</strong>　${outcome}　已答 ${item.attempts} 次
+        <span class="muted">${formatTime(last?.time)} · ${html(q.source)}</span>
+      </summary>
+      <div class="stack">
+        ${attempts.length ? `<ol>${attempts.join("")}</ol>` : ""}
+        <div data-record-detail></div>
+        <a class="btn" href="#q-${q.id}">练习此题</a>
+      </div>
+    </details>`;
+  });
+  screen.innerHTML = `<div class="card stack">
+    <div class="row spread">
+      <h2 tabindex="-1" data-focus>练习记录 <span class="badge">${entries.length} 题</span></h2>
+      <a class="btn" href="#practice">返回练习</a>
+    </div>
+    ${entries.length
+      ? `<p class="muted">按最近作答时间排列。展开可看原题、解析和最近 5 次作答。答题次数累计保留。</p>
+         <div class="items">${entries.join("")}</div>`
+      : '<p class="muted">还没有答题记录。选完答案后，记录会显示在这里。</p>'}
+  </div>`;
+}
+
+// Insert the original question only when expanded. Opening a record never starts a round.
+screen.addEventListener("toggle", event => {
+  const row = event.target;
+  if (!row.matches("details[data-record]") || !row.open) return;
+  const detail = row.querySelector("[data-record-detail]");
+  const q = questionById.get(row.dataset.record);
+  if (!q || detail.childElementCount) return;
+  const pending = statusFor(q);
+  detail.innerHTML = `${readingHtml(q)}
+    <p class="prompt" lang="en">${runHtml(q.promptRuns, q.prompt)}</p>
+    <div class="options" aria-label="选项">${q.options.map((option, i) =>
+      `<div class="answer">${optionTextHtml(option, LETTERS[i])}</div>`).join("")}</div>
+    ${answerFeedbackHtml(q, pending, pending ? "参考答案" : "正确答案", pending ? "muted" : "good", "本题暂不计分。")}`;
+}, true);
 
 function renderQuestionList() {
   const list = scopeQuestions(route);
@@ -665,7 +747,8 @@ function readRoute(focus = false) {
     if (!state.rounds[route] && !startRound()) route = scopeForRound(requested);
   } else {
     const isWordRoute = wordCount && ["words", "memorize"].includes(requested);
-    route = Object.hasOwn(headings, requested) || isWordRoute ? requested : "practice";
+    const isHistory = monthlyPractice && requested === "history";
+    route = Object.hasOwn(headings, requested) || isWordRoute || isHistory ? requested : "practice";
   }
   render();
   if (focus) screen.querySelector("[data-focus]")?.focus();
@@ -704,7 +787,7 @@ screen.addEventListener("click", event => {
 
   switch (action) {
     case "answer": updateState(data => recordAnswer(data, qid, letter), {
-      answer: { id: qid, correct: questionById.get(qid).answer === letter, verified: isScored(questionById.get(qid)) }
+      answer: { id: qid, letter: monthlyPractice ? letter : undefined, correct: questionById.get(qid).answer === letter, verified: isScored(questionById.get(qid)) }
     }); break;
     case "favorite": updateState(data => toggle(data.favorites, qid)); break;
     case "collect": {
@@ -797,6 +880,15 @@ screen.addEventListener("change", event => {
 });
 
 screen.addEventListener("change", event => {
+  if (event.target.id === "practice-month") {
+    const url = new URL(location.href);
+    if (event.target.value) url.searchParams.set("month", event.target.value);
+    else url.searchParams.delete("month");
+    history.replaceState(history.state, "", url);
+    renderPractice();
+    document.getElementById("practice-month")?.focus();
+    return;
+  }
   if (event.target.id !== "practice-year") return;
   practiceYear = event.target.value;
   renderPractice();

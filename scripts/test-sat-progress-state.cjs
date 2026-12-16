@@ -257,3 +257,20 @@ test("reused run IDs with distinct creation stamps remain associative and isolat
   assert.equal(P.view(stale).rounds["set-1"].index, 0);
   assert.deepEqual(P.view(stale).rounds["set-1"].answers, { Q0002: "B" });
 });
+
+test("grammar choices survive sync and replay, with five recent answers and lifetime attempts", () => {
+  const choose = (doc, letter) => change(doc, "learner", s => {
+    const p = s.progress.Q0001 ||= {};
+    p.attempts = (p.attempts || 0) + 1;
+  }, { id: "Q0001", verified: true, correct: letter === "A", letter });
+  const initial = choose(P.empty(), "A");
+  const full = Array.from("BDACD").reduce(choose, initial);
+  const merged = P.merge(initial, full, clone(full));
+  const item = P.view(merged).progress.Q0001;
+  assert.equal(item.attempts, 6);
+  assert.equal(item.recent.map(x => x.letter).join(""), "BDACD");
+  assert.deepEqual(item.recent.map(x => x.correct), [false, false, true, false, false]);
+  assert(item.recent.every(x => Number.isFinite(x.time)));
+  assert.equal(P.view(choose(P.empty(), "invalid")).progress.Q0001.recent, undefined);
+  assert.equal(P.view(answer(P.empty(), "reader", true)).progress.Q0001.recent, undefined);
+});

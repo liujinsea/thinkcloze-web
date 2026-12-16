@@ -10,7 +10,10 @@ window.SATCollection = (() => {
     "sat-text-structure": "文本结构题",
     "sat-cross-text-connections": "双篇互连题",
     "sat-text-evidence": "文本证据题",
-    "sat-quantitative-evidence": "图表与定量证据题"
+    "sat-quantitative-evidence": "图表与定量证据题",
+    "sat-standard-english": "标准英语规范",
+    "sat-transitions": "逻辑词",
+    "sat-rhetorical-synthesis": "修辞综合"
   });
 
   function key(category, id) {

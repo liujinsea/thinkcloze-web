@@ -104,6 +104,7 @@
     for (const raw of [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]) {
       if (!object(raw) || !string(raw.id) || typeof raw.correct !== "boolean") continue;
       const event = { id: raw.id, clock: clock(raw.clock), correct: raw.correct };
+      if (typeof raw.letter === "string" && /^[A-D]$/.test(raw.letter)) event.letter = raw.letter;
       const previous = unique[event.id];
       write(unique, event.id, !previous || eventOrder(event, previous) > 0 ? event
         : eventOrder(event, previous) < 0 ? previous : deterministic(event, previous));
@@ -262,6 +263,7 @@
         wrong, mastered, review: old.some(item => item.review)
       };
       for (const event of doc.events[qid] || []) {
+        if (event.letter) (item.recent ||= []).push({ time: event.clock[0], letter: event.letter, correct: event.correct });
         if (event.correct) {
           item.streak = Math.min(5, item.streak + 1);
           if (item.streak >= 3) item.wrong = false;
@@ -322,6 +324,7 @@
       const answer = options && options.answer;
       if (answer && answer.id === qid && answer.verified === true && typeof answer.correct === "boolean") {
         const event = { id: JSON.stringify([actor, next]), clock: at, correct: answer.correct };
+        if (answer.letter) event.letter = answer.letter;
         write(doc.events, qid, mergeEvents(doc.events[qid], [event]));
       }
     }
